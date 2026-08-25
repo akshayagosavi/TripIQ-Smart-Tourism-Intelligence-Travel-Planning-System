@@ -1,0 +1,25 @@
+# Dashboard
+streamlit
+
+# Data processing and file formats
+pandas
+numpy
+pyarrow
+
+# Machine learning and sentiment analysis
+scikit-learn
+xgboost
+nltk
+
+# Weather API requests
+requests
+
+# PySpark aggregations
+pyspark
+
+# PostgreSQL ETL
+sqlalchemy
+psycopg2-binary
+
+# Country and continent mapping during cleaning
+pycountry-convert
