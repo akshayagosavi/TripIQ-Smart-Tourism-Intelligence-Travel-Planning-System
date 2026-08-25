@@ -12,7 +12,13 @@ env/
 
 # Data folders
 data_raw/
-data_processed/
+data_processed/*
+
+# Small processed files required by the Streamlit deployment
+!data_processed/hotel_vfm_scores.parquet
+!data_processed/city_monthly_crowd_scores.parquet
+!data_processed/weather_advisories.csv
+!data_processed/demand_forecasts_2025.parquet
 
 # Spark temporary files
 spark-warehouse/
