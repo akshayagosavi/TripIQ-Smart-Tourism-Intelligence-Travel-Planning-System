@@ -4,8 +4,10 @@ Main Streamlit Application
 """
 
 import os
+from datetime import timedelta
 import pandas as pd
 import streamlit as st
+import db
 
 # =============================================================
 # CONFIG
@@ -159,14 +161,23 @@ if "trip_history" not in st.session_state:
     st.session_state.trip_history = []
 if "registered_users" not in st.session_state:
     st.session_state.registered_users = {}
+if "user_id" not in st.session_state:
+    st.session_state.user_id = None
+if "user_name" not in st.session_state:
+    st.session_state.user_name = ""
+if "user_role" not in st.session_state:
+    st.session_state.user_role = "user"
 
-# Hardcoded users (simple — no real DB needed for portfolio)
-USERS = {
-    "admin"   : {"password": "admin123", "role": "admin"},
-    "akshaya" : {"password": "trip123",  "role": "user"},
-    "guest"   : {"password": "guest123", "role": "user"},
-}
-USERS.update(st.session_state.registered_users)
+# Kept empty for compatibility; real accounts come from PostgreSQL.
+USERS = {}
+
+# PostgreSQL is optional during offline dashboard exploration.
+database_ready = False
+try:
+    db.setup_tables()
+    database_ready = True
+except Exception:
+    database_ready = False
 
 
 # =============================================================
@@ -223,13 +234,25 @@ def page_login():
     # LOGIN TAB
     with tab_login:
         st.markdown("#### Enter your credentials")
-        username = st.text_input("Username", key="login_user")
+        username = st.text_input("Email", key="login_user")
         password = st.text_input("Password", type="password", key="login_pass")
 
         if st.button("Login", key="btn_login"):
-            if username in USERS and USERS[username]["password"] == password:
+            user = None
+            if database_ready:
+                try:
+                    user = db.authenticate(username, password)
+                except Exception:
+                    st.error("Unable to connect to the database.")
+            elif not database_ready:
+                st.error("Database unavailable. Set DATABASE_URL and try again.")
+
+            if user:
                 st.session_state.logged_in = True
                 st.session_state.username = username
+                st.session_state.user_id = user["id"]
+                st.session_state.user_name = user["name"]
+                st.session_state.user_role = user["role"]
                 st.success(f"Welcome back, {username}!")
                 st.rerun()
             else:
@@ -240,24 +263,33 @@ def page_login():
     # SIGNUP TAB
     with tab_signup:
         st.markdown("#### Create a new account")
-        new_user = st.text_input("Choose a username", key="signup_user")
+        new_name = st.text_input("Full name", key="signup_name")
+        new_user = st.text_input("Email", key="signup_user")
         new_pass = st.text_input("Choose a password", type="password", key="signup_pass")
         confirm  = st.text_input("Confirm password", type="password", key="signup_confirm")
 
         if st.button("Sign Up", key="btn_signup"):
-            if not new_user or not new_pass:
+            if not new_name or not new_user or not new_pass:
                 st.error("Please fill in all fields.")
             elif new_pass != confirm:
                 st.error("Passwords do not match.")
-            elif new_user in USERS:
-                st.error("Username already taken.")
             else:
-                USERS[new_user] = {"password": new_pass, "role": "user"}
-                st.session_state.registered_users[new_user] = USERS[new_user]
-                st.session_state.logged_in = True
-                st.session_state.username = new_user
-                st.success(f"Account created! Welcome, {new_user}!")
-                st.rerun()
+                try:
+                    if database_ready:
+                        user = db.create_user(new_name, new_user, new_pass)
+                    else:
+                        st.error("Database unavailable. Set DATABASE_URL and try again.")
+                        user = None
+                    if user:
+                        st.session_state.logged_in = True
+                        st.session_state.username = new_user
+                        st.session_state.user_id = user["id"]
+                        st.session_state.user_name = user["name"]
+                        st.session_state.user_role = user["role"]
+                        st.success(f"Account created! Welcome, {new_user}!")
+                        st.rerun()
+                except Exception:
+                    st.error("Unable to create the account. The email may already exist.")
 
 
 # =============================================================
@@ -280,6 +312,11 @@ def page_trip_planner(data):
     c4, c5 = st.columns(2)
     budget     = c4.selectbox("Budget", ["Any", "Budget (1–2 star)", "Mid-range (3 star)", "Luxury (4–5 star)"])
     group_size = c5.selectbox("Group size", ["1 person", "2 people", "3–5 people", "6+ people"])
+
+    st.markdown("### Travel dates")
+    start_date = st.date_input("Starting date")
+    end_date = start_date + timedelta(days=days - 1)
+    st.caption(f"End date (calculated automatically): {end_date.strftime('%d %B %Y')}")
 
     # Filter hotels by city and budget
     hotels = data["vfm"][data["vfm"]["city"] == city].copy()
@@ -314,14 +351,20 @@ def page_trip_planner(data):
     st.subheader("Your itinerary")
 
     # Activity suggestions based on trip type and weather
-    def get_activity(trip_type, weather_note=""):
+    def get_activity(trip_type, weather_note="", day=1):
         activities = {
             "Family" : "Visit a family-friendly attraction, take a park break, then enjoy an early dinner together.",
             "Couple" : "Explore a scenic neighbourhood, stop at a café, and end the evening with a special dinner.",
             "Friends": "Explore a popular district, try a fun group activity, and enjoy the city nightlife.",
             "Solo"   : "Take a self-guided city walk, visit a local attraction, and try a well-reviewed restaurant.",
         }
-        base = activities.get(trip_type, "Explore the city at your own pace.")
+        options = {
+            "Family": ["Visit a family attraction and enjoy a relaxed meal.", "Explore a park or zoo, then browse local shops.", "Take a scenic sightseeing tour and try a local dessert."],
+            "Couple": ["Explore a scenic neighbourhood and enjoy dinner.", "Visit a landmark and relax at a waterfront spot.", "Discover a local market and enjoy a special meal."],
+            "Friends": ["Explore a popular district and try a group activity.", "Visit a landmark, sample street food, and shop locally.", "Take a day tour and enjoy the city nightlife."],
+            "Solo": ["Take a self-guided city walk and visit a local attraction.", "Explore a museum or historic district and try local food.", "Visit a viewpoint, browse a market, and enjoy a restaurant."],
+        }
+        base = options.get(trip_type, ["Explore the city at your own pace."])[(day - 1) % 3]
         if "Rain" in weather_note or "Thunder" in weather_note:
             return "Weather may be poor — consider indoor museums, galleries, or shopping malls today."
         return base
@@ -332,6 +375,7 @@ def page_trip_planner(data):
     else:
         weather_city = pd.DataFrame()
 
+    itinerary_activities = []
     for day in range(1, days + 1):
         weather_note = ""
         weather_info = ""
@@ -347,7 +391,8 @@ def page_trip_planner(data):
             weather_info = "Weather data not available"
             weather_note = ""
 
-        activity = get_activity(trip_type, weather_note)
+        activity = get_activity(trip_type, weather_note, day)
+        itinerary_activities.append(activity)
 
         st.markdown(f"""
         <div class="day-card">
@@ -361,14 +406,16 @@ def page_trip_planner(data):
     # Save to trip history
     if st.session_state.logged_in:
         if st.button("Save this trip"):
-            st.session_state.trip_history.append({
-                "city"      : city,
-                "hotel"     : hotel_name,
-                "days"      : days,
-                "trip_type" : trip_type,
-                "budget"    : budget
-            })
-            st.success("Trip saved to your profile!")
+            if database_ready and st.session_state.user_id:
+                try:
+                    travellers = int(group_size.split()[0]) if group_size[0].isdigit() else 6
+                    trip_id = db.save_trip(st.session_state.user_id, city, start_date, end_date, travellers, budget, trip_type, itinerary_activities)
+                    st.success(f"Trip saved to PostgreSQL (trip #{trip_id}).")
+                except Exception:
+                    st.error("Unable to save the trip to the database.")
+            else:
+                st.session_state.trip_history.append({"city": city, "hotel": hotel_name, "days": days, "trip_type": trip_type, "budget": budget})
+                st.success("Trip saved to your profile.")
 
 
 # =============================================================
@@ -381,11 +428,14 @@ def page_hotel_finder(data):
         st.warning("Hotel data not found.")
         return
 
+    st.markdown("### Hotel filters")
     c1, c2, c3 = st.columns(3)
     cities      = sorted(data["vfm"]["city"].dropna().unique())
     city        = c1.selectbox("City", cities)
-    min_class   = c2.slider("Minimum hotel class", 0.0, 5.0, 3.0, 0.5)
-    min_reviews = c3.slider("Minimum reviews", 0, 500, 50, 50)
+    c2.markdown("**Minimum hotel class (stars)**")
+    min_class   = c2.slider("Select star rating", 0.0, 5.0, 3.0, 0.5, label_visibility="collapsed")
+    c3.markdown("**Minimum number of reviews**")
+    min_reviews = c3.slider("Select review count", 0, 500, 50, 50, label_visibility="collapsed")
 
     hotels = data["vfm"][
         (data["vfm"]["city"] == city) &
@@ -394,6 +444,7 @@ def page_hotel_finder(data):
     ].sort_values("vfm_score", ascending=False)
 
     st.markdown(f"**{len(hotels)} hotels found**")
+    st.caption("Results are ranked by VFM Score (Value for Money), calculated from hotel ratings and review data.")
 
     if hotels.empty:
         st.info("No hotels match your filters. Try lowering the minimum class or reviews.")
@@ -508,7 +559,7 @@ def page_user_profile():
         return
 
     username = st.session_state.username
-    role     = USERS.get(username, {"role": "user"})["role"]
+    role     = st.session_state.get("user_role", "user")
 
     st.markdown(f'<div class="hero"><h1>👤 {username}</h1><p>Role: {role.capitalize()} · Manage your preferences and trip history</p></div>', unsafe_allow_html=True)
 
@@ -532,7 +583,15 @@ def page_user_profile():
     # Trip history
     st.markdown("---")
     st.subheader("Trip history")
-    if st.session_state.trip_history:
+    saved_trips = []
+    if database_ready and st.session_state.user_id:
+        try:
+            saved_trips = db.user_trips(st.session_state.user_id)
+        except Exception:
+            st.error("Unable to load your saved trips.")
+    if saved_trips:
+        st.dataframe(pd.DataFrame(saved_trips), hide_index=True, use_container_width=True)
+    elif st.session_state.trip_history:
         history_df = pd.DataFrame(st.session_state.trip_history)
         st.dataframe(history_df, hide_index=True, use_container_width=True)
     else:
@@ -550,7 +609,7 @@ def page_user_profile():
 # PAGE 8 — ADMIN PANEL
 # =============================================================
 def page_admin(data):
-    if not st.session_state.logged_in or USERS.get(st.session_state.username, {"role": "user"})["role"] != "admin":
+    if not st.session_state.logged_in or st.session_state.get("user_role") != "admin":
         st.error("Access denied. Admin only.")
         return
 
@@ -558,11 +617,17 @@ def page_admin(data):
 
     # DB row counts
     st.subheader("Database overview")
+    counts = {"users": 0, "trips": 0, "saved_hotels": 0, "saved_destinations": 0, "bookings": 0}
+    if database_ready:
+        try:
+            counts.update(db.admin_counts())
+        except Exception:
+            st.warning("Application database statistics are unavailable.")
     c1, c2, c3, c4 = st.columns(4)
-    c1.markdown('<div class="admin-box"><div class="num">878,561</div><div class="lbl">Total reviews</div></div>', unsafe_allow_html=True)
-    c2.markdown('<div class="admin-box"><div class="num">4,333</div><div class="lbl">Hotels</div></div>', unsafe_allow_html=True)
-    c3.markdown('<div class="admin-box"><div class="num">5,193</div><div class="lbl">Arrival records</div></div>', unsafe_allow_html=True)
-    c4.markdown('<div class="admin-box"><div class="num">206</div><div class="lbl">Countries</div></div>', unsafe_allow_html=True)
+    c1.markdown(f'<div class="admin-box"><div class="num">{counts["users"]}</div><div class="lbl">Users</div></div>', unsafe_allow_html=True)
+    c2.markdown(f'<div class="admin-box"><div class="num">{counts["trips"]}</div><div class="lbl">Saved trips</div></div>', unsafe_allow_html=True)
+    c3.markdown(f'<div class="admin-box"><div class="num">{counts["saved_hotels"]}</div><div class="lbl">Saved hotels</div></div>', unsafe_allow_html=True)
+    c4.markdown(f'<div class="admin-box"><div class="num">{counts["saved_destinations"]}</div><div class="lbl">Saved destinations</div></div>', unsafe_allow_html=True)
 
     # Data quality
     st.markdown("---")
@@ -626,7 +691,7 @@ def main():
 
         if st.session_state.logged_in:
             pages.append("👤 My Profile")
-            if USERS.get(st.session_state.username, {"role": "user"})["role"] == "admin":
+            if st.session_state.get("user_role") == "admin":
                 pages.append("🔧 Admin Panel")
         else:
             pages.append("🔐 Login / Sign Up")

@@ -99,6 +99,75 @@ CREATE INDEX idx_dim_hotels_city       ON dim_hotels(city);
 CREATE INDEX idx_dim_hotels_class      ON dim_hotels(hotel_class);
 
 -- =============================================================
+-- APPLICATION TABLES (used by the Streamlit dashboard)
+-- =============================================================
+
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    role VARCHAR(20) NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS trips (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    destination VARCHAR(150) NOT NULL,
+    start_date DATE,
+    end_date DATE,
+    travellers INTEGER,
+    budget VARCHAR(80),
+    group_type VARCHAR(30),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS trip_activities (
+    id SERIAL PRIMARY KEY,
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    day_number INTEGER NOT NULL,
+    activity_name TEXT NOT NULL,
+    location VARCHAR(150),
+    start_time TIME,
+    end_time TIME,
+    estimated_cost NUMERIC,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS saved_destinations (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    destination VARCHAR(150) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS saved_hotels (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    hotel_name VARCHAR(255) NOT NULL,
+    location VARCHAR(150),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS bookings (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    trip_id INTEGER REFERENCES trips(id) ON DELETE SET NULL,
+    booking_type VARCHAR(50),
+    reference VARCHAR(100),
+    amount NUMERIC,
+    status VARCHAR(30),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_trips_user ON trips(user_id);
+CREATE INDEX IF NOT EXISTS idx_trip_activities_trip ON trip_activities(trip_id);
+CREATE INDEX IF NOT EXISTS idx_saved_destinations_user ON saved_destinations(user_id);
+CREATE INDEX IF NOT EXISTS idx_saved_hotels_user ON saved_hotels(user_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_user ON bookings(user_id);
+
+-- =============================================================
 -- VERIFY
 -- =============================================================
 SELECT table_name FROM information_schema.tables

@@ -20,6 +20,7 @@ pyspark
 # PostgreSQL ETL
 sqlalchemy
 psycopg2-binary
+bcrypt
 
 # Country and continent mapping during cleaning
 pycountry-convert
