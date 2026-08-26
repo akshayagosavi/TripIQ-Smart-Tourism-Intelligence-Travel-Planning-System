@@ -672,15 +672,5 @@ GitHub:
 * FastAPI backend
 * Cloud deployment with Render
 
-```
-
-### One thing I deliberately changed
-
-I **didn't describe the raw data as "live"**. That's important for your interview story. Your current repository itself says the dashboard uses deployment-ready processed files and keeps large raw datasets outside Git, while Open-Meteo supplies the weather information. :contentReference[oaicite:2]{index=2}
-
-Also, your current GitHub README already documents PostgreSQL-backed signup/login and saved trips/activities, so the new README can confidently make PostgreSQL a first-class component rather than merely listing it in the tech stack. :contentReference[oaicite:3]{index=3}
-
-If you want the README to be **even closer to the RFP-Sentinel one you had**, I can also make it more visually polished with **badges, a system architecture diagram, screenshots section, demo section, and a proper "How It Works" workflow**—without adding any claims that your actual TripIQ code doesn't support.
-```
 
 [1]: https://github.com/akshayagosavi/TripIQ-Smart-Tourism-Intelligence-Travel-Planning-System "GitHub - akshayagosavi/TripIQ-Smart-Tourism-Intelligence-Travel-Planning-System · GitHub"
