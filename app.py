@@ -202,6 +202,7 @@ def page_home():
     c4.markdown('<div class="card"><div class="stat">1995–2024</div><div class="stat-label">Historical Data</div></div>', unsafe_allow_html=True)
 
     st.markdown("---")
+    st.caption("TripIQ uses cleaned tourism, hotel review, weather, and forecast data to generate its recommendations.")
     st.subheader("What TripIQ can do for you")
 
     f1, f2, f3, f4 = st.columns(4)
@@ -535,6 +536,7 @@ def page_demand_forecast(data):
     forecast = forecast.sort_values("forecast_arrivals", ascending=False).head(top_n)
 
     st.subheader(f"Top {top_n} countries by forecast arrivals")
+    st.caption("Forecast Arrivals (2025) is the model's estimated number of tourist arrivals. Countries are ordered from highest to lowest estimate.")
     st.bar_chart(forecast.set_index("country")["forecast_arrivals"])
 
     st.subheader("Full table")
