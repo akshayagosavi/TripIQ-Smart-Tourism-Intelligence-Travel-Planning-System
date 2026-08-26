@@ -672,5 +672,14 @@ GitHub:
 * FastAPI backend
 * Cloud deployment with Render
 
+## Dashboard screenshots
+
+![TripIQ home page](docs/Screenshots/home.png)
+![Trip planner](docs/Screenshots/trip_planner1.png)
+![Trip planner itinerary](docs/Screenshots/trip_planner2.png)
+![Hotel finder](docs/Screenshots/hotel_finder.png)
+![Demand forecast](docs/Screenshots/demand_forecast1.png)
+![Demand forecast details](docs/Screenshots/demand_forecast2.png)
+
 
 [1]: https://github.com/akshayagosavi/TripIQ-Smart-Tourism-Intelligence-Travel-Planning-System "GitHub - akshayagosavi/TripIQ-Smart-Tourism-Intelligence-Travel-Planning-System · GitHub"
