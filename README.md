@@ -3,6 +3,14 @@
 > An intelligent tourism analytics and travel-planning platform that transforms tourism, hotel-review, and weather data into actionable travel insights and personalized trip plans.
 
 ---
+### 🚀 Live Demo
+
+The TripIQ Streamlit application is deployed on Render.
+
+**Live Application:**  
+https://tripiq-smart-tourism-intelligence-travel.onrender.com
+
+> Note: The application is hosted on Render's free tier, so the first load may take a short time if the service has been inactive.
 
 ## 📌 Overview
 
