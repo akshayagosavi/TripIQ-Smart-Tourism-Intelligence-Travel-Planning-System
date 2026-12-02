@@ -8,6 +8,7 @@ from datetime import timedelta
 import pandas as pd
 import streamlit as st
 import db
+from weather_advisory import CITIES, get_city_forecast
 
 # =============================================================
 # CONFIG
@@ -146,6 +147,21 @@ def load_data():
         else:
             data[key] = pd.DataFrame()  # empty if file missing
     return data
+
+
+@st.cache_data(ttl=1800)
+def get_live_trip_weather(city, start_date, days):
+    """Get Open-Meteo weather for the selected trip dates (up to 16 days)."""
+    latitude, longitude = CITIES[city]
+    forecast = pd.DataFrame(get_city_forecast(city, latitude, longitude, forecast_days=16))
+    trip_dates = [
+        (start_date + timedelta(days=day)).isoformat()
+        for day in range(days)
+    ]
+    forecast = forecast[forecast["date"].isin(trip_dates)]
+    if len(forecast) != days:
+        raise ValueError("Open-Meteo does not have forecasts for all selected trip dates.")
+    return forecast.reset_index(drop=True)
 
 
 # =============================================================
@@ -370,11 +386,37 @@ def page_trip_planner(data):
             return "Weather may be poor — consider indoor museums, galleries, or shopping malls today."
         return base
 
-    # Use weather data if available
-    if not data["weather"].empty and "city" in data["weather"].columns:
-        weather_city = data["weather"][data["weather"]["city"] == city].head(days)
+    # Prefer a fresh forecast. If that fails, use the saved forecast as a fallback.
+    weather_status = ""
+    weather_error = ""
+    try:
+        weather_city = get_live_trip_weather(city, start_date, days)
+        weather_status = "Showing a fresh Open-Meteo forecast."
+    except Exception as error:
+        weather_error = f"{type(error).__name__}: {error}"
+        saved_weather = data["weather"]
+        if not saved_weather.empty and "city" in saved_weather.columns:
+            weather_city = saved_weather[saved_weather["city"] == city].head(days).copy()
+            if not weather_city.empty:
+                first_date = weather_city.iloc[0]["date"]
+                last_date = weather_city.iloc[-1]["date"]
+                weather_status = (
+                    f"Live weather is unavailable. Showing the saved forecast from "
+                    f"{first_date} to {last_date}; these dates may differ from your trip."
+                )
+            else:
+                weather_city = pd.DataFrame()
+        else:
+            weather_city = pd.DataFrame()
+        if weather_city.empty:
+            weather_status = "Live weather is unavailable and there is no saved forecast for this city."
+
+    if weather_status == "Showing a fresh Open-Meteo forecast.":
+        st.success(weather_status)
     else:
-        weather_city = pd.DataFrame()
+        st.warning(weather_status)
+        if weather_error:
+            st.caption(f"Live weather request detail: {weather_error}")
 
     itinerary_activities = []
     for day in range(1, days + 1):

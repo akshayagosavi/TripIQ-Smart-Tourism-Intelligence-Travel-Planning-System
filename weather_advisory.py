@@ -42,6 +42,8 @@ CITIES = {
 
 def get_advisory(weather_code, rain_chance, max_temp, min_temp, max_wind):
     """Return one short piece of travel advice for the day's main condition."""
+    if any(value is None for value in [weather_code, rain_chance, max_temp, min_temp, max_wind]):
+        return "Some weather details are unavailable. Check the local forecast before travel."
     if weather_code >= 95:
         return "Thunderstorms possible. Keep outdoor plans flexible."
     if weather_code in [71, 73, 75, 77, 85, 86]:
@@ -57,14 +59,14 @@ def get_advisory(weather_code, rain_chance, max_temp, min_temp, max_wind):
     return "Good conditions for sightseeing."
 
 
-def get_city_forecast(city, latitude, longitude):
-    """Request the next seven days of daily weather for one city."""
+def get_city_forecast(city, latitude, longitude, forecast_days=7):
+    """Request daily weather for one city."""
     parameters = {
         "latitude": latitude,
         "longitude": longitude,
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max",
         "timezone": "auto",
-        "forecast_days": 7,
+        "forecast_days": forecast_days,
     }
     response = requests.get(FORECAST_URL, params=parameters, timeout=30)
     response.raise_for_status()
