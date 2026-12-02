@@ -398,8 +398,10 @@ TripIQ-Smart-Tourism-Intelligence-Travel-Planning-System/
 ├── weather_advisory.py
 │
 ├── pyspark_processing.py
-├── tourism_eda.py
 ├── clean_reviews.py
+├── tourism_eda.py
+├── restore_reviews.py
+├── trip_type_classifier.py
 ├── csv_to_parquet.py
 │
 ├── etl/
@@ -407,8 +409,6 @@ TripIQ-Smart-Tourism-Intelligence-Travel-Planning-System/
 ├── data_processed/
 │
 ├── international-tourist-trips/
-│
-├── structured_UNWTO_tourism_data.csv
 │
 ├── requirements.txt
 ├── .env.example
