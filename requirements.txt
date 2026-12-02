@@ -1,5 +1,7 @@
 # Dashboard
 streamlit
+fastapi
+uvicorn
 
 # Data processing and file formats
 pandas

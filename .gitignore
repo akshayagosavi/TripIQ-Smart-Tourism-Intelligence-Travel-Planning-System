@@ -20,12 +20,20 @@ data_processed/*
 !data_processed/city_monthly_crowd_scores.parquet
 !data_processed/weather_advisories.csv
 !data_processed/demand_forecasts_2025.parquet
+!data_processed/fact_visits.csv
+!data_processed/dim_hotels.csv
+!data_processed/dim_destination.csv
+!data_processed/dim_time.csv
+!data_processed/agg_hotel_sentiment.parquet
+!data_processed/agg_trip_type_ratings.parquet
+!data_processed/hotel_recommendations.parquet
 
 # Spark temporary files
 spark-warehouse/
 
 # Logs
 *.log
+*.crdownload
 
 # OS files
 .DS_Store
