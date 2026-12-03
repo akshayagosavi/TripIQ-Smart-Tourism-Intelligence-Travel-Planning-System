@@ -559,6 +559,24 @@ streamlit run app.py
 
 The dashboard will open in your browser.
 
+## 6. Run the FastAPI service
+
+Open a second terminal in the project folder and run:
+
+```bash
+uvicorn api:app --host 127.0.0.1 --port 8000
+```
+
+The Streamlit trip planner calls FastAPI for hotel recommendations by city, traveller group, and hotel-class budget band. The API also serves hotel sentiment and other analytics. Open `http://127.0.0.1:8000/docs` to explore its endpoints. If the API is not running, the planner falls back to local value-score ranking.
+
+For Render, deploy `api.py` as a separate Web Service from the same repository and branch. Use this start command:
+
+```bash
+uvicorn api:app --host 0.0.0.0 --port $PORT
+```
+
+Then set `TRIPIQ_API_URL` on the Streamlit service to the public URL of that API service. The Streamlit dashboard continues to work without a hosted PostgreSQL database, but login and trip persistence require a reachable PostgreSQL database.
+
 ---
 
 # 🔐 Environment Variables
@@ -567,6 +585,7 @@ Example configuration:
 
 ```env
 DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/smart_tourism
+TRIPIQ_API_URL=http://127.0.0.1:8000
 ```
 
 Never commit real passwords, API credentials, or other secrets.

@@ -25,7 +25,8 @@ data = load_data()
 
 
 def records(dataframe):
-    return dataframe.where(pd.notna(dataframe), None).to_dict(orient="records")
+    clean = dataframe.astype(object).where(pd.notna(dataframe), None)
+    return clean.to_dict(orient="records")
 
 
 @app.get("/")
@@ -51,6 +52,33 @@ def get_hotel(hotel_id: int):
     result["sentiment"] = records(data["sentiment"][data["sentiment"]["hotel_id"] == hotel_id])
     result["trip_type_ratings"] = records(data["trip_type"][data["trip_type"]["hotel_id"] == hotel_id])
     return result
+
+
+@app.get("/recommendations")
+def recommend_hotels(city: str, group_type: str, budget: str = "Any", limit: int = 10):
+    """Rank hotels for a city, traveller group, and hotel-class budget band."""
+    hotels = data["vfm"][data["vfm"]["city"].str.lower() == city.lower()].copy()
+
+    budget = budget.lower()
+    if budget.startswith("budget"):
+        hotels = hotels[hotels["hotel_class"] <= 2]
+    elif budget.startswith("mid-range"):
+        hotels = hotels[hotels["hotel_class"].between(2.5, 3.5)]
+    elif budget.startswith("luxury"):
+        hotels = hotels[hotels["hotel_class"] >= 4]
+
+    group_ratings = data["trip_type"]
+    group_ratings = group_ratings[group_ratings["trip_type"].str.lower() == group_type.lower()]
+    group_ratings = group_ratings[["hotel_id", "review_count", "avg_rating_overall"]].rename(columns={
+        "review_count": "group_review_count",
+        "avg_rating_overall": "group_rating",
+    })
+    hotels = hotels.merge(group_ratings, on="hotel_id", how="left")
+    hotels = hotels.merge(data["sentiment"], on="hotel_id", how="left")
+    hotels = hotels.sort_values(
+        ["group_rating", "vfm_score"], ascending=[False, False], na_position="last"
+    )
+    return records(hotels.head(limit))
 
 
 @app.get("/recommendations/{hotel_id}")

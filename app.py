@@ -6,6 +6,7 @@ Main Streamlit Application
 import os
 from datetime import timedelta
 import pandas as pd
+import requests
 import streamlit as st
 import db
 from weather_advisory import CITIES, get_city_forecast
@@ -15,6 +16,7 @@ from weather_advisory import CITIES, get_city_forecast
 # =============================================================
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, "data_processed")
+API_URL = os.getenv("TRIPIQ_API_URL", "http://127.0.0.1:8000").rstrip("/")
 
 st.set_page_config(
     page_title="TripIQ",
@@ -162,6 +164,26 @@ def get_live_trip_weather(city, start_date, days):
     if len(forecast) != days:
         raise ValueError("Open-Meteo does not have forecasts for all selected trip dates.")
     return forecast.reset_index(drop=True)
+
+
+@st.cache_data(ttl=300)
+def get_api_recommendations(city, trip_type, budget):
+    """Ask the FastAPI service to rank hotels for the selected trip."""
+    response = requests.get(
+        f"{API_URL}/recommendations",
+        params={"city": city, "group_type": trip_type, "budget": budget},
+        timeout=10,
+    )
+    response.raise_for_status()
+    return pd.DataFrame(response.json())
+
+
+@st.cache_data(ttl=300)
+def get_similar_hotels(hotel_id):
+    """Ask FastAPI for TF-IDF hotels similar to the selected hotel."""
+    response = requests.get(f"{API_URL}/recommendations/{hotel_id}", timeout=10)
+    response.raise_for_status()
+    return pd.DataFrame(response.json())
 
 
 # =============================================================
@@ -329,6 +351,7 @@ def page_trip_planner(data):
     c4, c5 = st.columns(2)
     budget     = c4.selectbox("Budget", ["Any", "Budget (1–2 star)", "Mid-range (3 star)", "Luxury (4–5 star)"])
     group_size = c5.selectbox("Group size", ["1 person", "2 people", "3–5 people", "6+ people"])
+    st.caption("Budget bands use hotel class as a proxy; nightly prices are not included in the source data.")
 
     st.markdown("### Travel dates")
     start_date = st.date_input("Starting date")
@@ -346,6 +369,19 @@ def page_trip_planner(data):
 
     hotels = hotels.sort_values("vfm_score", ascending=False)
 
+    # Prefer FastAPI's group-aware ranking; retain the local list as a fallback.
+    api_used = False
+    try:
+        api_hotels = get_api_recommendations(city, trip_type, budget)
+        if not api_hotels.empty:
+            hotels = api_hotels
+            api_used = True
+            st.caption("FastAPI ranked hotels using this travel group's review ratings, then value score.")
+        else:
+            st.warning("FastAPI returned no matches; showing local value-score results.")
+    except requests.RequestException:
+        st.warning("FastAPI is unavailable; showing local value-score results.")
+
     if hotels.empty:
         st.warning("No hotels found for this city and budget. Try a different combination.")
         return
@@ -362,6 +398,39 @@ def page_trip_planner(data):
     m2.metric("Value score",     f"{selected['vfm_score']:.2f}")
     m3.metric("Hotel class",     f"{selected['hotel_class']:.1f} ⭐")
     m4.metric("Total reviews",   f"{int(selected['num_reviews']):,}")
+    if api_used and pd.notna(selected.get("average_sentiment")):
+        st.metric("Average review sentiment", f"{float(selected['average_sentiment']):+.2f} / 1.00")
+        st.caption(
+            f"VADER sentiment summary from {int(selected.get('review_count', 0)):,} reviews; "
+            "positive values indicate more positive review language."
+        )
+    if api_used and pd.notna(selected.get("group_rating")):
+        st.caption(
+            f"{trip_type} reviews: {selected['group_rating']:.1f}/5 "
+            f"({int(selected.get('group_review_count', 0)):,} tagged reviews)."
+        )
+    elif api_used:
+        st.caption(f"No tagged {trip_type} reviews for this hotel; its position is based on value score.")
+
+    if api_used:
+        try:
+            similar_hotels = get_similar_hotels(int(selected["hotel_id"]))
+        except requests.RequestException:
+            similar_hotels = pd.DataFrame()
+        if not similar_hotels.empty:
+            st.subheader("Similar hotels (TF-IDF)")
+            st.caption("These alternatives are matched by hotel details and review-title text.")
+            st.dataframe(
+                similar_hotels[["recommended_hotel_name", "recommended_city", "similarity_score"]].rename(columns={
+                    "recommended_hotel_name": "Hotel",
+                    "recommended_city": "City",
+                    "similarity_score": "Similarity",
+                }),
+                hide_index=True,
+                use_container_width=True,
+            )
+        else:
+            st.info("No similar-hotel suggestions are available for this hotel.")
 
     # Day-by-day itinerary
     st.markdown("---")
