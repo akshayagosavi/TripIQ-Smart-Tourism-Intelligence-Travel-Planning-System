@@ -120,6 +120,8 @@ TripIQ analyzes hotel information and provides recommendations based on factors 
 
 The system helps users narrow down suitable accommodation instead of manually comparing large numbers of hotels.
 
+> Budget bands use hotel star class as a proxy; the source data does not include actual nightly hotel prices.
+
 ---
 
 ## 3. 📊 Tourism Demand Forecasting
