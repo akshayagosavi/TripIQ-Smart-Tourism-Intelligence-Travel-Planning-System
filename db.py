@@ -1,16 +1,16 @@
 """Small PostgreSQL helper layer for TripIQ application data."""
 
-import os
 from contextlib import contextmanager
 
 import bcrypt
 import psycopg2
 from psycopg2.extras import RealDictCursor
+from settings import get_env
 
 
 def database_url():
     """Read the database URL from the environment."""
-    return os.getenv("DATABASE_URL")
+    return get_env("DATABASE_URL")
 
 
 @contextmanager

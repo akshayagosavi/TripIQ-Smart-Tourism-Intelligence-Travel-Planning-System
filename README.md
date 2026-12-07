@@ -534,21 +534,53 @@ Example:
 smart_tourism
 ```
 
-Configure the database connection using the environment variable:
+Copy the example file to `.env` and replace the placeholders with your local settings:
 
-```text
-DATABASE_URL
+```powershell
+Copy-Item .env.example .env
 ```
 
-Example:
+The Streamlit application reads `DATABASE_URL`. The ETL script reads these settings:
 
-```text
-postgresql://postgres:YOUR_PASSWORD@localhost:5432/smart_tourism
-```
+- `DB_HOST` — PostgreSQL host, usually `localhost` for a local database.
+- `DB_PORT` — PostgreSQL port, usually `5432`.
+- `DB_NAME` — database name, such as `smart_tourism`.
+- `DB_USER` — PostgreSQL role name.
+- `DB_PASSWORD` — password for that role.
+
+`etl/run_pipeline.py` loads `.env` from the project root using `python-dotenv`. Environment variables already set in the shell take precedence. The ETL derives `data_processed` from its own file location and checks that the required CSVs exist before it creates a database engine.
 
 **Do not commit your real database credentials to GitHub.**
 
-Use `.env.example` as a template.
+`.env` is excluded by `.gitignore`; commit only the placeholder `.env.example`.
+
+### Initialize or reset the database
+
+Run the safe schema initializer whenever the database needs its tables and indexes created:
+
+```bash
+psql -U postgres -d smart_tourism -f schema.sql
+```
+
+`schema.sql` uses `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS`. Re-running it does not drop or clear existing tables. It also does not alter the columns of an existing table; this project does not use it as a migration script.
+
+For a new/empty analytics database, load the processed CSVs once after initialization:
+
+```bash
+python etl/run_pipeline.py
+```
+
+The ETL loader appends rows. It is intended for an empty or appropriately prepared analytics database. Do not run it again against already populated analytical tables: duplicate primary keys will cause the load to fail, and the loader does not truncate tables or ignore duplicate keys. Its input directory is resolved relative to the project root.
+If the ETL pipeline fails partway through, some earlier chunks may already have been committed to the database. Check the affected tables before retrying. Do not assume a failed run rolled back the entire load.
+Only when you intentionally want to erase and rebuild the analytics tables, first back up the database, then run:
+
+```bash
+psql -v ON_ERROR_STOP=1 -U postgres -d smart_tourism -f reset_analytics.sql
+psql -U postgres -d smart_tourism -f schema.sql
+python etl/run_pipeline.py
+```
+
+`reset_analytics.sql` is destructive: it removes the five analytical tables (`fact_reviews`, `fact_visits`, `dim_hotels`, `dim_destination`, `dim_time`) and their data. It does not list or drop application tables such as `users`, `trips`, `trip_activities`, `saved_destinations`, `saved_hotels`, or `bookings`. It intentionally has no `CASCADE`, so an unexpected dependency causes the reset to fail rather than deleting dependent objects. **Do not run this reset sequence unless you intend to rebuild analytics and have a backup.**
 
 ---
 

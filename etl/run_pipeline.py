@@ -1,88 +1,135 @@
-# =============================================================
-#  Smart Tourism Analytics — ETL Pipeline
-#  Loads all 5 CSVs from data_processed/ into PostgreSQL
-#  Run: python etl/run_pipeline.py
-# =============================================================
+"""Append the five processed CSV datasets to PostgreSQL analytics tables."""
 
-import pandas as pd
-import psycopg2
-from sqlalchemy import create_engine
 import os
 import time
+from pathlib import Path
 
-# =============================================================
-# CONFIG — update password if different
-# =============================================================
-DB_CONFIG = {
-    "host"    : "localhost",
-    "port"    : 5432,
-    "database": "smart_tourism",
-    "user"    : "postgres",
-    "password": "admin123"
-}
+import pandas as pd
+from dotenv import load_dotenv
+from sqlalchemy import URL, create_engine, text
 
-BASE = r"C:\Users\aksha\OneDrive\Documents\New folder\Smart Project"
-PROCESSED = os.path.join(BASE, "data_processed")
 
-# =============================================================
-# CONNECT
-# =============================================================
-print("Connecting to PostgreSQL...")
-engine = create_engine(
-    f"postgresql+psycopg2://{DB_CONFIG['user']}:{DB_CONFIG['password']}"
-    f"@{DB_CONFIG['host']}:{DB_CONFIG['port']}/{DB_CONFIG['database']}"
-)
-print("✓ Connected to smart_tourism")
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROCESSED = PROJECT_ROOT / "data_processed"
+REQUIRED_FILES = [
+    "dim_time.csv",
+    "dim_destination.csv",
+    "dim_hotels.csv",
+    "fact_visits.csv",
+    "fact_reviews.csv",
+]
 
-# =============================================================
-# HELPER — load CSV and push to Postgres
-# =============================================================
-def load_table(filename, table_name, chunksize=None):
-    path = os.path.join(PROCESSED, filename)
-    print(f"\nLoading {filename} → {table_name}...")
+# Environment variables set outside the process take precedence over .env values.
+load_dotenv(PROJECT_ROOT / ".env")
+
+
+def validate_input_files():
+    """Check that all ETL input files exist before configuring a DB connection."""
+    if not PROCESSED.is_dir():
+        raise FileNotFoundError(f"Processed data directory not found: {PROCESSED}")
+
+    missing = [name for name in REQUIRED_FILES if not (PROCESSED / name).is_file()]
+    if missing:
+        names = ", ".join(missing)
+        raise FileNotFoundError(f"Missing required CSV file(s) in {PROCESSED}: {names}")
+
+
+def create_database_engine():
+    """Build a PostgreSQL engine from environment settings without printing secrets."""
+    required = ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD"]
+    missing = [name for name in required if not os.getenv(name)]
+    if missing:
+        names = ", ".join(missing)
+        raise RuntimeError(f"Missing required database environment variable(s): {names}")
+
+    try:
+        port = int(os.environ["DB_PORT"])
+    except ValueError as error:
+        raise ValueError("DB_PORT must be a whole number, such as 5432.") from error
+
+    database_url = URL.create(
+        drivername="postgresql+psycopg2",
+        username=os.environ["DB_USER"],
+        password=os.environ["DB_PASSWORD"],
+        host=os.environ["DB_HOST"],
+        port=port,
+        database=os.environ["DB_NAME"],
+    )
+    return create_engine(database_url)
+
+
+def parse_boolean(value):
+    """Convert common CSV boolean values to Python bool or None for missing data."""
+    if pd.isna(value):
+        return None
+    if value == 1:
+        return True
+    if value == 0:
+        return False
+
+    normalized = str(value).strip().casefold()
+    if normalized in {"true", "1"}:
+        return True
+    if normalized in {"false", "0"}:
+        return False
+    if not normalized:
+        return None
+    raise ValueError("Invalid via_mobile value; expected True, False, 1, 0, or a missing value.")
+
+
+def load_table(filename, table_name, engine, chunksize=None):
+    path = PROCESSED / filename
+    print(f"\nLoading {filename} -> {table_name}...")
     start = time.time()
 
     if chunksize:
-        # chunked load for large files (fact_reviews)
+        # Chunked load for large files (fact_reviews).
         chunks = pd.read_csv(path, chunksize=chunksize)
         total = 0
         for i, chunk in enumerate(chunks):
             chunk = clean_chunk(chunk, table_name)
             chunk.to_sql(
-                table_name, engine,
-                if_exists="append" if i > 0 else "append",
+                table_name,
+                engine,
+                if_exists="append",
                 index=False,
-                method="multi"
+                method="multi",
+                chunksize=1000,
             )
             total += len(chunk)
-            print(f"  chunk {i+1}: {total:,} rows loaded...", end="\r")
-        print(f"  ✓ {total:,} rows loaded in {time.time()-start:.1f}s")
+            print(f"  chunk {i + 1}: {total:,} rows loaded...", end="\r")
+        print(f"  {total:,} rows loaded in {time.time() - start:.1f}s")
     else:
         df = pd.read_csv(path)
         df = clean_chunk(df, table_name)
-        df.to_sql(table_name, engine, if_exists="append", index=False, method="multi")
-        print(f"  ✓ {len(df):,} rows loaded in {time.time()-start:.1f}s")
+        df.to_sql(
+            table_name,
+            engine,
+            if_exists="append",
+            index=False,
+            method="multi",
+            chunksize=1000,
+        )
+        print(f"  {len(df):,} rows loaded in {time.time() - start:.1f}s")
 
-# =============================================================
-# CLEAN CHUNK — fix types before loading
-# =============================================================
+
 def clean_chunk(df, table_name):
-    # Convert date columns
+    # Convert date columns.
     if table_name == "fact_reviews":
         for col in ["date", "date_stayed"]:
             if col in df.columns:
                 df[col] = pd.to_datetime(df[col], errors="coerce").dt.date
 
-        # Fix boolean
+        # Convert booleans without treating non-empty strings like "False" as True.
         if "via_mobile" in df.columns:
-            df["via_mobile"] = df["via_mobile"].astype(bool)
+            df["via_mobile"] = df["via_mobile"].map(parse_boolean)
 
-        # Fix integer columns
+        # Fix integer columns.
         for col in ["review_year", "review_month", "review_quarter", "num_helpful_votes"]:
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
 
-        # Drop rows with null review_id (primary key)
+        # Drop rows with null review_id (primary key).
         df = df.dropna(subset=["review_id"])
         df["review_id"] = df["review_id"].astype("int64")
 
@@ -95,41 +142,40 @@ def clean_chunk(df, table_name):
 
     return df
 
-# =============================================================
-# RUN ETL — order matters (dims before facts)
-# =============================================================
-print("\n" + "="*55)
-print("Starting ETL Pipeline")
-print("="*55)
 
-total_start = time.time()
+def main():
+    # Validate every input before creating the engine or opening a DB connection.
+    validate_input_files()
+    engine = create_database_engine()
 
-# 1. Dimension tables first (small, fast)
-load_table("dim_time.csv",        "dim_time")
-load_table("dim_destination.csv", "dim_destination")
-load_table("dim_hotels.csv",      "dim_hotels")
+    print("Starting ETL pipeline (append mode).")
+    print("Warning: use an empty or appropriately prepared analytics database.")
+    total_start = time.time()
 
-# 2. Fact tables (larger)
-load_table("fact_visits.csv",  "fact_visits")
+    try:
+        # Dimension tables first (small, fast).
+        load_table("dim_time.csv", "dim_time", engine)
+        load_table("dim_destination.csv", "dim_destination", engine)
+        load_table("dim_hotels.csv", "dim_hotels", engine)
 
-# 3. fact_reviews is large — load in chunks of 50k rows
-load_table("fact_reviews.csv", "fact_reviews", chunksize=50000)
+        # Fact tables (larger).
+        load_table("fact_visits.csv", "fact_visits", engine)
 
-# =============================================================
-# VERIFY — row counts
-# =============================================================
-print("\n" + "="*55)
-print("Verifying row counts in PostgreSQL...")
-print("="*55)
+        # fact_reviews is large; load in chunks of 50k rows.
+        load_table("fact_reviews.csv", "fact_reviews", engine, chunksize=50000)
 
-tables = ["dim_time", "dim_destination", "dim_hotels", "fact_visits", "fact_reviews"]
-with engine.connect() as conn:
-    for table in tables:
-        result = conn.execute(
-            __import__("sqlalchemy").text(f"SELECT COUNT(*) FROM {table}")
-        )
-        count = result.scalar()
-        print(f"  {table:25s} → {count:>8,} rows")
+        print("\nVerifying row counts in PostgreSQL...")
+        tables = ["dim_time", "dim_destination", "dim_hotels", "fact_visits", "fact_reviews"]
+        with engine.connect() as conn:
+            for table in tables:
+                result = conn.execute(text(f"SELECT COUNT(*) FROM {table}"))
+                count = result.scalar()
+                print(f"  {table:25s} -> {count:>8,} rows")
 
-print(f"\n✓ ETL complete in {time.time()-total_start:.1f}s")
-print("✓ Database ready. Move to Phase 2 — PySpark.")
+        print(f"\nETL complete in {time.time() - total_start:.1f}s")
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    main()

@@ -9,6 +9,7 @@ import pandas as pd
 import requests
 import streamlit as st
 import db
+from settings import get_env
 from weather_advisory import CITIES, get_city_forecast
 
 # =============================================================
@@ -16,7 +17,7 @@ from weather_advisory import CITIES, get_city_forecast
 # =============================================================
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, "data_processed")
-API_URL = os.getenv("TRIPIQ_API_URL", "http://127.0.0.1:8000").rstrip("/")
+API_URL = get_env("TRIPIQ_API_URL", "http://127.0.0.1:8000").rstrip("/")
 
 st.set_page_config(
     page_title="TripIQ",

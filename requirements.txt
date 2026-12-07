@@ -22,6 +22,7 @@ pyspark
 # PostgreSQL ETL
 sqlalchemy
 psycopg2-binary
+python-dotenv
 bcrypt
 
 # Country and continent mapping during cleaning
