@@ -152,11 +152,18 @@ def load_data():
     return data
 
 
-@st.cache_data(ttl=1800)
+@st.cache_data(ttl=3600)
+def get_city_weather_forecast(city):
+    """Get and cache the full 16-day Open-Meteo forecast for a city."""
+    latitude, longitude = CITIES[city]
+    return pd.DataFrame(
+        get_city_forecast(city, latitude, longitude, forecast_days=16)
+    )
+
+
 def get_live_trip_weather(city, start_date, days):
     """Get Open-Meteo weather for the selected trip dates (up to 16 days)."""
-    latitude, longitude = CITIES[city]
-    forecast = pd.DataFrame(get_city_forecast(city, latitude, longitude, forecast_days=16))
+    forecast = get_city_weather_forecast(city)
     trip_dates = [
         (start_date + timedelta(days=day)).isoformat()
         for day in range(days)
