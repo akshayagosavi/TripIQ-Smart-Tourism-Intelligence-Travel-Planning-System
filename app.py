@@ -156,6 +156,7 @@ def load_data():
 def get_city_weather_forecast(city):
     """Get and cache the full 16-day Open-Meteo forecast for a city."""
     latitude, longitude = CITIES[city]
+    print(f"Making a fresh weather API request for {city}.")
     return pd.DataFrame(
         get_city_forecast(city, latitude, longitude, forecast_days=16)
     )
@@ -471,6 +472,7 @@ def page_trip_planner(data):
         weather_status = "Showing a fresh Open-Meteo forecast."
     except Exception as error:
         weather_error = f"{type(error).__name__}: {error}"
+        print(f"Weather request failed: {weather_error}")
         saved_weather = data["weather"]
         if not saved_weather.empty and "city" in saved_weather.columns:
             weather_city = saved_weather[saved_weather["city"] == city].head(days).copy()
