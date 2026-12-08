@@ -4,13 +4,14 @@ Main Streamlit Application
 """
 
 import os
+import time
 from datetime import timedelta
 import pandas as pd
 import requests
 import streamlit as st
 import db
 from settings import get_env
-from weather_advisory import CITIES, get_city_forecast
+from weather_advisory import CITIES, WeatherRateLimitError, get_city_forecast
 
 # =============================================================
 # CONFIG
@@ -152,14 +153,30 @@ def load_data():
     return data
 
 
+@st.cache_resource
+def get_weather_cooldown_state():
+    """Share the next allowed weather-request time across sessions and reruns."""
+    return {"next_allowed_retry_time": 0}
+
+
 @st.cache_data(ttl=3600)
 def get_city_weather_forecast(city):
     """Get and cache the full 16-day Open-Meteo forecast for a city."""
+    cooldown_state = get_weather_cooldown_state()
+    remaining_seconds = cooldown_state["next_allowed_retry_time"] - time.time()
+    if remaining_seconds > 0:
+        raise WeatherRateLimitError(remaining_seconds)
+
     latitude, longitude = CITIES[city]
     print(f"Making a fresh weather API request for {city}.")
-    return pd.DataFrame(
-        get_city_forecast(city, latitude, longitude, forecast_days=16)
-    )
+    try:
+        forecast = get_city_forecast(city, latitude, longitude, forecast_days=16)
+    except WeatherRateLimitError as error:
+        cooldown_state["next_allowed_retry_time"] = (
+            time.time() + error.retry_after_seconds
+        )
+        raise
+    return pd.DataFrame(forecast)
 
 
 def get_live_trip_weather(city, start_date, days):

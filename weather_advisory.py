@@ -10,6 +10,16 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_FILE = os.path.join(BASE, "data_processed", "weather_advisories.csv")
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 
+
+class WeatherRateLimitError(Exception):
+    """Raised when Open-Meteo limits requests and indicates a retry delay."""
+
+    def __init__(self, retry_after_seconds):
+        self.retry_after_seconds = retry_after_seconds
+        super().__init__(
+            f"Open-Meteo rate limit reached. Retry after {retry_after_seconds} seconds."
+        )
+
 # The hotel-review dataset contains these 25 US cities.
 CITIES = {
     "New York City": (40.7128, -74.0060),
@@ -71,10 +81,11 @@ def get_city_forecast(city, latitude, longitude, forecast_days=7):
     response = requests.get(FORECAST_URL, params=parameters, timeout=30)
     if response.status_code == 429:
         retry_after = response.headers.get("Retry-After")
-        print(f"Open-Meteo HTTP status: {response.status_code}")
-        print(f"Response body (first 1000 characters): {response.text[:1000]}")
-        if retry_after is not None:
-            print(f"Retry-After: {retry_after}")
+        try:
+            retry_after_seconds = float(retry_after)
+        except (TypeError, ValueError):
+            retry_after_seconds = 3600
+        raise WeatherRateLimitError(retry_after_seconds)
     response.raise_for_status()
     daily = response.json()["daily"]
 
