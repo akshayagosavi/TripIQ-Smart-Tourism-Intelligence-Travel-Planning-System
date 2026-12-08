@@ -69,6 +69,12 @@ def get_city_forecast(city, latitude, longitude, forecast_days=7):
         "forecast_days": forecast_days,
     }
     response = requests.get(FORECAST_URL, params=parameters, timeout=30)
+    if response.status_code == 429:
+        retry_after = response.headers.get("Retry-After")
+        print(f"Open-Meteo HTTP status: {response.status_code}")
+        print(f"Response body (first 1000 characters): {response.text[:1000]}")
+        if retry_after is not None:
+            print(f"Retry-After: {retry_after}")
     response.raise_for_status()
     daily = response.json()["daily"]
 
