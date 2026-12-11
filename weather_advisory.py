@@ -85,6 +85,7 @@ def get_city_forecast(city, latitude, longitude, forecast_days=7):
             retry_after_seconds = float(retry_after)
         except (TypeError, ValueError):
             retry_after_seconds = 3600
+        print(f"Open-Meteo returned HTTP 429. Retry-After: {retry_after_seconds} seconds.")
         raise WeatherRateLimitError(retry_after_seconds)
     response.raise_for_status()
     daily = response.json()["daily"]

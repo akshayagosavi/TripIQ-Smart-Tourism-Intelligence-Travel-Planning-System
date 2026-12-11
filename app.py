@@ -165,6 +165,7 @@ def get_city_weather_forecast(city):
     cooldown_state = get_weather_cooldown_state()
     remaining_seconds = cooldown_state["next_allowed_retry_time"] - time.time()
     if remaining_seconds > 0:
+        print(f"Weather cooldown active. Remaining: {remaining_seconds:.0f} seconds.")
         raise WeatherRateLimitError(remaining_seconds)
 
     latitude, longitude = CITIES[city]
